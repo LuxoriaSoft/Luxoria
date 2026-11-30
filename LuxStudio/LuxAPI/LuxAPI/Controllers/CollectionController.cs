@@ -1,3 +1,5 @@
+using LuxAPI.Services.Messaging;
+using LuxAPI.Models.Messaging;
 using System;
 using System.IO;
 using System.ComponentModel.DataAnnotations;
@@ -25,17 +27,19 @@ namespace LuxAPI.Controllers
         private readonly AppDbContext _context;
         private readonly MinioService _minioService;
         private readonly IHubContext<ChatHub> _chatHub;
-        private readonly EmailService _emailService;
+        private readonly IEmailQueue _emailService;
+        private readonly IMessagePublisher _publisher;
         private readonly string _bucketName = "photos-bucket";
         private readonly string _frontEndUrl;
         private readonly string _backEndUrl;
 
-        public CollectionController(AppDbContext context, IConfiguration configuration, MinioService minioService, IHubContext<ChatHub> chatHub, EmailService emailService)
+        public CollectionController(AppDbContext context, IConfiguration configuration, MinioService minioService, IHubContext<ChatHub> chatHub, IEmailQueue emailService, IMessagePublisher publisher)
         {
             _context = context;
             _minioService = minioService;
             _chatHub = chatHub;
             _emailService = emailService;
+            _publisher = publisher;
             _frontEndUrl = configuration["URI:FrontEnd"] ?? throw new Exception("Frontend URL is not set.");
             _backEndUrl = configuration["URI:Backend"] ?? throw new Exception("Backend URL is not set.");
         }
@@ -254,7 +258,7 @@ namespace LuxAPI.Controllers
         public async Task<IActionResult> AddAllowedEmail(
             Guid collectionId,
             [FromBody] EmailDto dto,
-            [FromServices] EmailService emailService)
+            [FromServices] IEmailQueue emailService)
         {
             var currentUserEmail = User?.Identity?.Name;
             if (string.IsNullOrEmpty(currentUserEmail))
@@ -499,6 +503,7 @@ namespace LuxAPI.Controllers
                     existingPhoto.Status = PhotoStatus.Pending;
 
                     await _context.SaveChangesAsync();
+                    await _publisher.PublishAsync(Topology.PhotoKey, new PhotoUploadedMessage(existingPhoto.Id, collectionId, objectName));
 
                     return Ok(existingPhoto);
                 }
@@ -513,6 +518,7 @@ namespace LuxAPI.Controllers
 
             _context.Photos.Add(photo);
             await _context.SaveChangesAsync();
+            await _publisher.PublishAsync(Topology.PhotoKey, new PhotoUploadedMessage(photo.Id, collectionId, objectName));
 
             return CreatedAtAction(nameof(GetCollection), new { id = collectionId }, photo);
         }
@@ -547,13 +553,10 @@ namespace LuxAPI.Controllers
             _context.ChatMessages.Add(message);
             await _context.SaveChangesAsync();
 
-            await _chatHub.Clients.Group(collectionId.ToString())
-                .SendAsync("ReceiveMessage",
-                    message.SenderUsername,
-                    message.Message,
-                    avatarFileName,
-                    message.SentAt,
-                    message.PhotoId);
+            await _publisher.PublishAsync(Topology.NotifyKey, new NotificationMessage(
+                "ReceiveMessage",
+                collectionId,
+                new object?[] { message.SenderUsername, message.Message, avatarFileName, message.SentAt, message.PhotoId }));
 
             return CreatedAtAction(nameof(GetCollection), new { id = collectionId }, message);
         }

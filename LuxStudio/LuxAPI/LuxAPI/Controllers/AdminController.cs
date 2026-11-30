@@ -1,3 +1,5 @@
+using LuxAPI.Services.Messaging;
+using LuxAPI.Models.Messaging;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,10 +19,10 @@ namespace LuxAPI.Controllers
     public class AdminController : ControllerBase
     {
         private readonly AppDbContext _context;
-        private readonly EmailService _emailService;
+        private readonly IEmailQueue _emailService;
         private readonly ILogger<AdminController> _logger;
         private readonly ActivityLogService _activityLogService;
-        public AdminController(AppDbContext context, EmailService emailService, ILogger<AdminController> logger, ActivityLogService activityLogService)
+        public AdminController(AppDbContext context, IEmailQueue emailService, ILogger<AdminController> logger, ActivityLogService activityLogService)
         {
             _context = context;
             _emailService = emailService;

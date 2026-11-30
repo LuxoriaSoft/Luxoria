@@ -21,13 +21,34 @@ services:
     command: >
       postgres -c 'hba_file=/var/lib/postgresql/data/pg_hba.conf'
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: lux
+      RABBITMQ_DEFAULT_PASS: luxpassword
+    volumes:
+      - rabbitmqdata:/var/lib/rabbitmq
+    ports:
+      - 15672:15672
+    networks:
+      - luxnet
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   luxapi:
     build:
       context: LuxAPI
       dockerfile: LuxAPI/Dockerfile
     restart: always
     depends_on:
-      - luxdb
+      luxdb:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
     environment:
       - ConnectionStrings__DefaultConnection=Host=luxdb;Database=luxoria;Username=postgres;Password=password
       - JWT_SECRET=$(openssl rand -hex 32)
@@ -39,6 +60,10 @@ services:
       - Minio__Endpoint=minio:9000
       - Minio__AccessKey=your-access-key
       - Minio__SecretKey=your-secret-key
+      - RabbitMQ__Host=rabbitmq
+      - RabbitMQ__Port=5672
+      - RabbitMQ__Username=lux
+      - RabbitMQ__Password=luxpassword
     ports:
       - 5555:8080
     networks:
@@ -58,6 +83,7 @@ services:
 
 volumes:
   pgdata:
+  rabbitmqdata:
 
 networks:
   luxnet:

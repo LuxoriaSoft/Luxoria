@@ -1,3 +1,5 @@
+using LuxAPI.Services.Messaging;
+using LuxAPI.Models.Messaging;
 using System.Security.Claims;
 using LuxAPI.DAL;
 using LuxAPI.Models;
@@ -92,7 +94,7 @@ namespace LuxAPI.Controllers
 
         [HttpPost("forgot-password")]
         [AllowAnonymous]
-        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto request, [FromServices] EmailService emailService)
+        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequestDto request, [FromServices] IEmailQueue emailService)
         {
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email);
             if (user == null)
@@ -274,7 +276,7 @@ namespace LuxAPI.Controllers
         }
 
         [HttpPost("request-verification")]
-        public async Task<IActionResult> RequestVerification([FromBody] UserPendingRegistrationDto data, [FromServices] EmailService emailService)
+        public async Task<IActionResult> RequestVerification([FromBody] UserPendingRegistrationDto data, [FromServices] IEmailQueue emailService)
         {
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);

@@ -8,6 +8,7 @@ using LuxAPI.Hubs;
 using System.Security.Claims;
 using LuxAPI.Services;
 using LuxAPI.Services.Interfaces;
+using LuxAPI.Services.Messaging;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -58,6 +59,15 @@ if (string.IsNullOrEmpty(builder.Configuration["Smtp:Host"]) ||
     throw new Exception("SMTP settings are not properly configured.");
 }
 
+// RabbitMQ settings
+if (string.IsNullOrEmpty(builder.Configuration["RabbitMQ:Host"]) ||
+    string.IsNullOrEmpty(builder.Configuration["RabbitMQ:Username"]) ||
+    string.IsNullOrEmpty(builder.Configuration["RabbitMQ:Password"]))
+{
+    throw new Exception("RabbitMQ settings are not properly configured.");
+}
+builder.Services.Configure<RabbitMqOptions>(builder.Configuration.GetSection(RabbitMqOptions.Section));
+
 // Add services
 builder.Services.AddSingleton<IConfiguration>(builder.Configuration);
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -66,7 +76,17 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 builder.Services.AddSingleton<IJwtService, JwtService>();
 builder.Services.AddSingleton<MinioService>();
 builder.Services.AddTransient<EmailService>();
-builder.Services.AddHostedService<CleanupExpiredRegistrations>();
+
+// Messaging (RabbitMQ)
+builder.Services.AddSingleton<RabbitMqConnection>();
+builder.Services.AddSingleton<IMessagePublisher, RabbitMqPublisher>();
+builder.Services.AddScoped<IEmailQueue, EmailQueue>();
+builder.Services.AddHostedService<EmailConsumer>();
+builder.Services.AddHostedService<NotificationConsumer>();
+builder.Services.AddHostedService<PhotoProcessingConsumer>();
+builder.Services.AddHostedService<MaintenanceConsumer>();
+builder.Services.AddHostedService<CleanupScheduler>();
+builder.Services.AddHealthChecks().AddCheck<RabbitMqHealthCheck>("rabbitmq");
 builder.Services.AddScoped<ActivityLogService>();
 builder.Services.AddScoped<AdminOnlyFilter>();
 builder.Services.AddHttpContextAccessor();
@@ -203,6 +223,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health");
 
 // Hub mapping to "/hubs/chat"
 // This is where the SignalR hub is registered in the application pipeline
